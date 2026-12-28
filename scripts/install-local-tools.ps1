@@ -5,7 +5,7 @@ New-Item -ItemType Directory -Force $toolsRoot | Out-Null
 $phpArchive = Join-Path $toolsRoot 'php-8.4.28.zip'
 $phpHash = 'c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed'
 if (-not (Test-Path $phpArchive)) {
-    Invoke-WebRequest 'https://downloads.php.net/~windows/releases/php-8.4.28-nts-Win32-vs17-x64.zip' -OutFile $phpArchive
+    Invoke-WebRequest 'https://downloads.php.net/~windows/releases/archives/php-8.4.28-nts-Win32-vs17-x64.zip' -OutFile $phpArchive
 }
 if ((Get-FileHash $phpArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $phpHash) {
     throw 'Checksum PHP incorrecto. No se ejecutó el binario.'

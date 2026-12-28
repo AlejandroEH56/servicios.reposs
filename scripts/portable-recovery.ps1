@@ -120,6 +120,7 @@ try {
  [byte[]]$tableNames=Invoke-DockerBytes @('exec','-i',$db,'bash','-c',$mysql) ([Text.Encoding]::UTF8.GetBytes('SHOW TABLES FROM servicios_moderno_stage;'))
  $existingTables=[Text.Encoding]::UTF8.GetString($tableNames) -split '\s+'
  foreach($table in $privileges.runtimeWritable){if($existingTables -contains $table){$sql+='GRANT SELECT, INSERT, UPDATE, DELETE ON servicios_moderno_stage.'+$table+" TO 'sr_container_runtime'@'%';"}}
+ foreach($table in $privileges.runtimeReadOnly){if($existingTables -contains $table){$sql+="GRANT SELECT ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';"}}
  foreach($table in $privileges.runtimeMutable){if($existingTables -contains $table){$sql+="GRANT SELECT, INSERT, UPDATE ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';"}}
  foreach($table in $privileges.runtimeAppendOnly){if($existingTables -contains $table){$sql+="GRANT SELECT, INSERT ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';"}}
  foreach($entry in $privileges.runtimeColumnUpdates.PSObject.Properties){

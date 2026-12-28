@@ -2,6 +2,7 @@
 
 use App\Modules\AcademicPlanning\Infrastructure\Providers\AcademicPlanningServiceProvider;
 use App\Modules\IAM\Infrastructure\Providers\IamServiceProvider;
+use App\Modules\Inventories\Infrastructure\Providers\InventoriesServiceProvider;
 use App\Modules\LaboratoryRequests\Infrastructure\Providers\LaboratoryRequestsServiceProvider;
 use App\Modules\Organization\Infrastructure\Providers\OrganizationServiceProvider;
 use App\Modules\Publications\Infrastructure\Providers\PublicationsServiceProvider;
@@ -18,4 +19,5 @@ return [
     AcademicPlanningServiceProvider::class,
     ResidenciesServiceProvider::class,
     LaboratoryRequestsServiceProvider::class,
+    InventoriesServiceProvider::class,
 ];

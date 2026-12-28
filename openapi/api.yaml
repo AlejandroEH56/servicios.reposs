@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: 'Servicios - API'
-  version: 0.10.0
+  version: 0.11.0
   description: 'Identidad, autorización local y Organization desplegados. Permisos y alcances se evalúan en el servidor; ningún puesto Microsoft concede roles.'
   license:
     name: MIT
@@ -38,7 +38,27 @@ tags:
   -
     name: LaboratoryRequests
     description: 'Captura de solicitudes propias y cotización sin reserva.'
+  - name: Inventories
+    description: Inventarios y permisos por laboratorio.
 paths:
+  /api/v1/inventories:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories
+  /api/v1/inventories/{inventory}/dashboard:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1dashboard
+  /api/v1/inventories/{inventory}/locations:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1locations
+  /api/v1/inventories/{inventory}/locations/{record}:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1locations~1{record}
+  /api/v1/inventories/{inventory}/access:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1access
+  /api/v1/inventories/{inventory}/access/{record}:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1access~1{record}
+  /api/v1/inventories/{inventory}/items:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1items
+  /api/v1/inventories/{inventory}/items/{record}:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1items~1{record}
+  /api/v1/inventories/{inventory}/items/{record}/retire:
+    $ref: ./inventories.yaml#/paths/~1api~1v1~1inventories~1{inventory}~1items~1{record}~1retire
   /api/v1/laboratory-requests/workflow:
     $ref: ./laboratory-requests.yaml#/paths/~1api~1v1~1laboratory-requests~1workflow
   /api/v1/laboratory-requests/{record}/workflow:

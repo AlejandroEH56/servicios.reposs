@@ -414,6 +414,9 @@ PHP;
             foreach ($privileges['runtimeWritable'] as $table) {
                 $admin->exec('GRANT SELECT, INSERT, UPDATE, DELETE ON servicios_moderno_test.`'.$table.'` TO '.$runtime);
             }
+            foreach ($privileges['runtimeReadOnly'] as $table) {
+                $admin->exec('GRANT SELECT ON servicios_moderno_test.`'.$table.'` TO '.$runtime);
+            }
             foreach ($privileges['runtimeMutable'] as $table) {
                 $admin->exec('GRANT SELECT, INSERT, UPDATE ON servicios_moderno_test.`'.$table.'` TO '.$runtime);
             }
@@ -440,6 +443,15 @@ PHP;
             $limited = new PDO($dsn, $runtimeName, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
             $builder = new PDO($dsn, $migratorName, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
             $operatorConnection = new PDO($dsn, $operatorName, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $this->assertNotFalse($limited->query('SELECT id FROM inventario_detalles_corte_mensual LIMIT 1'));
+            foreach (['DELETE FROM inventario_detalles_corte_mensual WHERE 1=0', 'DELETE FROM inventario_movimientos WHERE 1=0', 'UPDATE inventario_movimientos SET id=id WHERE 1=0'] as $sql) {
+                try {
+                    $limited->exec($sql);
+                    $this->fail('Inventory history or monthly records are writable.');
+                } catch (PDOException $exception) {
+                    $this->assertSame(1142, $exception->errorInfo[1]);
+                }
+            }
             $operatorConnection->beginTransaction();
             $this->assertNotFalse($operatorConnection->query("SELECT id FROM iam_controles WHERE codigo = 'RBAC' FOR UPDATE")->fetchColumn());
             $operatorConnection->rollBack();

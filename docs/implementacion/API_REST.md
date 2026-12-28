@@ -252,6 +252,12 @@ POST /{record}/decisions recibe decision AUTORIZADO o RECHAZADO y reason (3–20
 GET /calendar exige laboratorio y ventana de hasta 31 días; devuelve como máximo 1000 intervalos OCUPADO, sin IDs de solicitud, títulos ni personas. La cotización descuenta solicitudes AUTORIZADO, mantiene reservation=false y añade occupancyIncluded=true; no reserva. GET /notifications devuelve sólo notificaciones propias paginadas. El evento outbox por decisión produce un comprobante y una notificación única; los fallos se reintentan con el mecanismo existente. GET /{record}/receipt informa PENDIENTE/LISTO para la última decisión y GET /{record}/receipt/file descarga su PDF privado con integridad verificada. Un comprobante anterior conserva su archivo histórico, pero una cancelación sólo permite descargar el comprobante de la última decisión.
 ### 5.7 Inventories
 
+El contrato ejecutable 0.11.0 está en `openapi/inventories.yaml`. El Sprint 11 habilita inventarios, panel, artículos, ubicaciones y accesos. Los movimientos manuales, ledger, incidencias, alertas, ABC, cierres y exportaciones de la tabla siguiente corresponden al Sprint 12.
+
+El listado devuelve los inventarios visibles y los laboratorios disponibles para inicializar. Toda escritura exige `Idempotency-Key`. La edición, el retiro y el cambio de acceso requieren `If-Match` con la versión entre comillas, usando `"0"` para la primera concesión. El acceso se evalúa en cada operación según el laboratorio. LECTOR puede consultar, EDITOR también puede registrar y editar artículos, y ADMIN además puede retirar, administrar ubicaciones y gestionar permisos de terceros. El responsable tiene nivel ADMIN en sus laboratorios. No se puede cambiar el tipo, la cantidad, la unidad ni la ubicación desde la edición de datos descriptivos.
+
+Se añaden `PATCH /inventories/{inventory}/locations/{record}` para editar el árbol, `GET /inventories/{inventory}/access` para consultar identidades y `PUT /inventories/{inventory}/access/{record}` para conceder o revocar el acceso local. El registro y la edición de artículos sólo aceptan el bloque de detalle del tipo seleccionado.
+
 | Método y ruta | Request DTO | Response DTO | Permiso/política |
 |---|---|---|---|
 | `GET /inventories` | `InventoryListQuery` | `Page<InventoryResponse>` | permisos contextuales |

@@ -67,6 +67,7 @@ $privileges = Get-Content -LiteralPath (Join-Path $projectRoot 'database/privile
 foreach ($table in $privileges.runtimeWritable) {
     $sql += 'GRANT SELECT, INSERT, UPDATE, DELETE ON servicios_moderno_stage.' + $table + " TO 'sr_container_runtime'@'%';`n"
 }
+foreach ($table in $privileges.runtimeReadOnly) { $sql += "GRANT SELECT ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';`n" }
 foreach ($table in $privileges.runtimeMutable) { $sql += "GRANT SELECT, INSERT, UPDATE ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';`n" }
 foreach ($table in $privileges.runtimeAppendOnly) { $sql += "GRANT SELECT, INSERT ON servicios_moderno_stage.$table TO 'sr_container_runtime'@'%';`n" }
 foreach ($entry in $privileges.runtimeColumnUpdates.PSObject.Properties) {

@@ -197,7 +197,7 @@ El responsable confirmó los cinco pasos del piloto institucional. La conciliaci
 
 El conjunto definitivo `20261126T042754Z` contiene siete archivos cifrados íntegros, las cinco imágenes exactas y los datos del piloto. Su manifiesto identifica la versión funcional `6c4e6a4` con árbol limpio. La restauración Linux en volúmenes y red internos nuevos, sin puertos publicados, pasó en 203,20 segundos: recuperó cinco solicitudes, tres comprobantes y tres notificaciones de laboratorio, ocho PDF de finalización y diez evidencias. Se verificaron equivalencia SQL, archivos, perfiles, grants negativos, ausencia de solapamientos, TLS, antivirus y ambos workers; los contenedores del ensayo quedaron detenidos y se cumplieron RPO de 24 horas y RTO de cuatro horas. Antes del ensayo se recuperó el servicio WSL y se liberaron 28 redes de recuperaciones cerradas sin contenedores activos, conservando volúmenes, imágenes y respaldos; el mantenimiento está documentado en el runbook.
 
-El responsable confirmó que guardó la carpeta definitiva en su respaldo en la nube, manteniendo por separado la misma clave privada previamente resguardada. Esta confirmación completa la custodia y el gate del Sprint 10, que queda CERRADO el 2026-11-25. La entrega se registra en la PR 16; la revisión final de documentación conserva la versión funcional archivada `6c4e6a4` y sus imágenes. La integración a main se verifica aparte en la PR; el Sprint 11 permanece sin iniciar.
+El responsable confirmó que guardó la carpeta definitiva en su respaldo en la nube, manteniendo por separado la misma clave privada previamente resguardada. Esta confirmación completa la custodia y el gate del Sprint 10, que queda CERRADO el 2026-11-25. La revisión final de documentación conserva la versión funcional archivada `6c4e6a4` y sus imágenes. La PR 16 quedó integrada en main en `55b76f5`.
 
 ### Sprint 11 — Inventarios: raíz, ubicaciones e ítems
 
@@ -207,6 +207,18 @@ El responsable confirmó que guardó la carpeta definitiva en su respaldo en la 
 - Migraciones: inventarios, ubicaciones, artículos, cinco detalles, permisos de acceso.
 - Riesgos: detalle/tipo incoherente, ciclos, número de serie duplicado, autorización cross-lab.
 - Salida: exactamente un detalle por tipo en dominio/transacción; pruebas BOLA por laboratorio.
+
+**En ejecución desde el 28 de diciembre de 2026**, sobre `55b76f5`. El responsable aprobó que INVENTARIO_RESPONSABLE inicialice y administre únicamente los laboratorios a su cargo como empleado activo. Cada inventario admite LECTOR para consulta, EDITOR para altas y edición, y ADMIN para gestionar también ubicaciones, retiros y accesos. La pertenencia al grupo Microsoft y los roles de solicitudes no conceden estos permisos. La asignación a la cuenta habitual queda autorizada para el piloto mediante el comando auditado.
+
+La entrega incluye el módulo Laravel, sus migraciones y privilegios, 13 operaciones OpenAPI y la pantalla `/portal/inventories`. Sólo se adoptan tablas vacías. Si contienen datos se detiene la migración antes de modificar esas tablas. Cada artículo conserva un único detalle del tipo registrado. El código es único dentro del inventario. La serie y la etiqueta de activo se controlan globalmente. Se registran el alta y el retiro, sin habilitar ajustes ni traslados en este sprint.
+
+Secuencia para el cierre
+
+1. Validar CI y las imágenes, preparar un respaldo previo y actualizar el entorno local. Verificar identificadores y permisos con el usuario de ejecución.
+2. Asignar el rol autorizado, inicializar el inventario de LAB-ECS-001 y crear dos ubicaciones anidadas. Comprobar el rechazo de ciclos y duplicados.
+3. Con la identidad de ensayo verificar que sin acceso local el inventario es invisible. Conceder LECTOR, comprobar sólo lectura y cambiar a EDITOR. Registrar los cinco tipos, editar y comprobar el panel y la separación entre laboratorios.
+4. Con administración retirar un artículo con motivo, revocar el acceso y verificar que la sesión de ensayo pierde acceso. Conciliar registros, detalle único, auditoría e historial.
+5. Restaurar el respaldo definitivo en aislamiento y confirmar su custodia externa antes de cerrar.
 
 ### Sprint 12 — Movimientos, incidencias, alertas y cierres
 
