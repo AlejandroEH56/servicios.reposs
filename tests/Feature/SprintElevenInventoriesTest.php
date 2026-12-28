@@ -84,6 +84,23 @@ class SprintElevenInventoriesTest extends TestCase
         $this->assertDatabaseCount('inventario_detalles_equipo', 1);
     }
 
+    public function test_partial_dates_respect_saved_values_and_a_detail_collision_rolls_back_the_article(): void
+    {
+        $payload = $this->payload() + ['acquiredOn' => '2026-12-01', 'expiresOn' => '2027-01-01'];
+        $id = $this->postJson($this->first.'/items', $payload, $this->headersFor())->assertCreated()->json('data.id');
+        $uri = $this->first.'/items/'.$id;
+        $duplicateTag = ['code' => 'EQ-12', 'serial' => 'SN-12'] + $payload;
+        $this->postJson($this->first.'/items', $duplicateTag, $this->headersFor())->assertConflict();
+        $this->assertDatabaseCount('inventario_articulos', 1);
+        $this->assertDatabaseCount('inventario_movimientos', 1);
+
+        $edit = array_intersect_key($payload, array_flip(['type', 'name', 'code', 'equipment']));
+        $this->patchJson($uri, $edit + ['expiresOn' => '2026-11-01'], $this->headersFor())->assertUnprocessable();
+        $this->patchJson($uri, $edit + ['acquiredOn' => '2027-02-01'], $this->headersFor())->assertUnprocessable();
+        $this->patchJson($uri, $edit + ['expiresOn' => null], $this->headersFor())->assertOk()->assertJsonPath('data.expiresOn', null);
+        $this->patchJson($uri, $edit + ['acquiredOn' => '2027-02-01'], $this->headersFor(2))->assertOk();
+    }
+
     public function test_location_tree_rejects_cycles_and_duplicate_siblings(): void
     {
         $body = ['name' => 'Sala', 'kind' => 'SALA', 'parentId' => null];
@@ -122,8 +139,8 @@ class SprintElevenInventoriesTest extends TestCase
         $edit = ['type' => 'EQUIPO', 'name' => 'Cambio', 'code' => 'EQ-11', 'equipment' => ['condition' => 'OK']];
         $this->patchJson($item, $edit, $this->headersFor())->assertOk()->assertJsonPath('data.version', 2);
         $this->patchJson($item, $edit, $this->headersFor())->assertConflict();
-        $this->postJson($item.'/retire',['reason' => 'Retiro de prueba'],$this->headersFor(2))->assertOk()->assertJsonPath('data.status','RETIRADO');
-        $this->patchJson($item,$edit,$this->headersFor(3))->assertConflict();
-        $this->assertDatabaseCount('inventario_movimientos',2);
+        $this->postJson($item.'/retire', ['reason' => 'Retiro de prueba'], $this->headersFor(2))->assertOk()->assertJsonPath('data.status', 'RETIRADO');
+        $this->patchJson($item, $edit, $this->headersFor(3))->assertConflict();
+        $this->assertDatabaseCount('inventario_movimientos', 2);
     }
 }

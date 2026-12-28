@@ -245,6 +245,11 @@ class InventoryStore implements InventoryDirectory
                     $values[$column] = in_array($field, ['code', 'serial'], true) && $input[$field] !== null ? mb_strtoupper(trim($input[$field])) : $input[$field];
                 }
             }
+            // A PATCH may supply just one end of the date range or explicitly clear it.
+            $dates = $values + (array) ($current ?? []);
+            if (isset($dates['fecha_adquisicion'], $dates['fecha_caducidad'])) {
+                abort_if($dates['fecha_caducidad'] < $dates['fecha_adquisicion'], 422, 'La caducidad no puede ser anterior a la adquisición.');
+            }
             $detail = [];
             foreach ($type->fields() as $field => $column) {
                 if (array_key_exists($field, $input[$type->block()])) {
@@ -261,7 +266,7 @@ class InventoryStore implements InventoryDirectory
                 $table->where('id_articulo', $id)->update($detail);
             }
         }
-        $result = $this->present(DB::table('inventario_articulos')->where('id_inventario',$inventory)->where('id',$id)->firstOrFail(),true);
+        $result = $this->present(DB::table('inventario_articulos')->where('id_inventario', $inventory)->where('id', $id)->firstOrFail(), true);
         if ($action !== 'edit') {
             DB::table('inventario_movimientos')->insert(['id' => (string) Str::ulid(), 'id_articulo' => $id, 'tipo_movimiento' => $action === 'register' ? 'REGISTRADO' : 'RETIRADO',
                 'id_identidad_actor' => $actor, 'ocurrido_en' => now(), 'motivo' => $input['reason'] ?? null, 'variacion_cantidad' => $input['quantity'] ?? null, 'id_ubicacion_destino' => $input['locationId'] ?? null]);
