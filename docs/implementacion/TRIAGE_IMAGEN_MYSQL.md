@@ -1,5 +1,18 @@
 # Clasificación de avisos de la imagen MySQL
 
+## Revisión vigente del 28 de diciembre de 2026
+
+El responsable aprobó clasificar siete coincidencias del canal Oracle FIPS en el informe de [CI de la PR 17](https://github.com/AlejandroEH56/servicios.reposs/actions/runs/52380042963), revisión `3fb851b`. El SHA-256 de `mysql-image-scan.json` del artefacto 18086616541 es `aca953df16d22ca8553a5d4c8654fb217b92e2e901bb47fd8ab82bb03f5d31de`.
+
+| Paquete general observado en Oracle Linux 9 | Erratas de la variante FIPS |
+|---|---|
+| openssl y openssl-libs `1:3.5.10-1.0.1.el9_9` | [50075](https://linux.oracle.com/errata/ELSA-2026-50075.html), [500448](https://linux.oracle.com/errata/ELSA-2026-500448.html) y [500743](https://linux.oracle.com/errata/ELSA-2026-500743.html) |
+| gnutls `3.8.10-10.el9_9` | [50346](https://linux.oracle.com/errata/ELSA-2026-50346.html) |
+
+Las erratas identifican paquetes de validación con sufijo `_fips` y epoch 10. Los tres RPM observados corresponden al canal general. La comparación entre canales produce estas coincidencias. La decisión se limita a estos identificadores y versiones. No implica certificación FIPS. CI conserva el informe original `mysql-image-scan-raw.json`, aplica la clasificación sólo a MySQL y mantiene el umbral alto. Cualquier cambio de esos RPM o la llegada del 27 de enero de 2027 UTC bloquea la clasificación hasta otra revisión.
+
+## Historial de revisiones
+
 Evaluado 2026-10-08; reevaluar antes de 2026-11-08 o cualquier cambio de paquete/digest. Responsable técnico: desarrollador actual. Esto clasifica coincidencias del scanner; no certifica cumplimiento FIPS.
 
 La imagen conserva MySQL Community Server 26.7.0. Se actualizaron paquetes de Oracle Linux, se retiró mysql-shell (sin uso por backend, migrador o backups) y se reconstruyó gosu 1.19 desde el commit 6456aaa0f3c854d199d0f037f068eb97515b7513 con Go 1.27.2. Desaparecieron los avisos de Go/Python; quedan tres coincidencias de canal FIPS con epoch 10.

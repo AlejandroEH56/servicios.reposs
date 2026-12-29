@@ -1,4 +1,4 @@
-FROM golang:1.26.9-alpine@sha256:3082400e369fa24d5fc60bca20edab3f6d604e0c5a690ec66b295eff4dd87ade AS caddy-build
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS caddy-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMAXPROCS=2 GOFLAGS=-p=2
 WORKDIR /src
 RUN apk add --no-cache patch
@@ -6,7 +6,7 @@ COPY docker/go-jose-v3-rsa-bounds.patch /tmp/go-jose-v3-rsa-bounds.patch
 COPY docker/go-jose-v3-rsa-bounds_test.go /tmp/rsa_bounds_test.go
 COPY docker/go-jose-v3-cbc-fixture.patch /tmp/go-jose-v3-cbc-fixture.patch
 RUN go mod init servicios/caddy \
-    && go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.7 golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.2 github.com/go-jose/go-jose/v4@v4.1.6 \
+    && go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.7 golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 github.com/go-jose/go-jose/v4@v4.1.6 \
     && go mod download github.com/go-jose/go-jose/v3@v3.0.5 \
     && cp -R /go/pkg/mod/github.com/go-jose/go-jose/v3@v3.0.5 /src/go-jose-v3 \
     && chmod -R u+w /src/go-jose-v3 \

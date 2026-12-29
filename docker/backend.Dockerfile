@@ -5,7 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm install --global npm@11.17.0 --ignore-scripts && npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build -- --base-href=/portal/
-FROM php:8.4.28-fpm-alpine@sha256:c0e41e0c856bf97b2e749f40a804031ce938d0d496c4c7d91ad416d993172826 AS base
+FROM php:8.4.29-fpm-alpine@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f AS base
 ARG SECURITY_REFRESH=2026-12-28
 RUN test -n "$SECURITY_REFRESH" && apk upgrade --no-cache \
     && apk add --no-cache 'zlib>=1.4-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
@@ -14,7 +14,7 @@ RUN test -n "$SECURITY_REFRESH" && apk upgrade --no-cache \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install pdo_mysql mbstring intl zip opcache gd pcntl \
     && apk del .build-deps
-RUN apk add --no-cache 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0'
+RUN apk add --no-cache 'curl>=8.24.0-r0' 'libcurl>=8.24.0-r0'
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 WORKDIR /srv/app
 FROM base AS test

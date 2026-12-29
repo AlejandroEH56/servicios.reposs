@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45
         with:
-          php-version: '8.4.28'
+          php-version: '8.4.29'
           extensions: pdo_mysql, pdo_sqlite, mbstring, openssl, gd
           tools: composer:2.10.3
           coverage: none
@@ -67,7 +67,7 @@ jobs:
           docker compose version
       - uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45
         with:
-          php-version: '8.4.28'
+          php-version: '8.4.29'
           extensions: pdo_sqlite, pdo_mysql, mbstring, openssl, gd
           tools: composer:2.10.3
           coverage: none
@@ -178,7 +178,20 @@ jobs:
             image="servicios-$name:${GITHUB_SHA}"
             docker save -o artifacts/$name.tar "$image"
             .tools/quality/syft docker-archive:artifacts/$name.tar -o syft-json=artifacts/$name-sbom.json -o cyclonedx-json=artifacts/$name-cyclonedx.json
-            .tools/quality/grype sbom:artifacts/$name-sbom.json --fail-on high -o json > artifacts/$name-image-scan.json || result=1
+            args=()
+            if [ "$name" = mysql ]; then
+              .tools/quality/grype sbom:artifacts/mysql-sbom.json -o json > artifacts/mysql-image-scan-raw.json
+              if [[ "$(date -u +%F)" < 2027-01-27 ]] && jq -e '
+                [.artifacts[] | select(.type == "rpm" and (.name == "openssl" or .name == "openssl-libs" or .name == "gnutls")) | [.name,.version]] | sort ==
+                [["gnutls","3.8.10-10.el9_9"],["openssl","1:3.5.10-1.0.1.el9_9"],["openssl-libs","1:3.5.10-1.0.1.el9_9"]]
+              ' artifacts/mysql-sbom.json >/dev/null; then
+                args=(--config docker/grype-mysql.yaml)
+              else
+                echo "::error::Review Oracle RPM versions and FIPS channel classification"
+                result=1
+              fi
+            fi
+            .tools/quality/grype "${args[@]}" sbom:artifacts/$name-sbom.json --fail-on high -o json > artifacts/$name-image-scan.json || result=1
             rm artifacts/$name.tar
           done
           exit "$result"

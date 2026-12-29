@@ -2,10 +2,10 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $toolsRoot = Join-Path $projectRoot '.tools'
 New-Item -ItemType Directory -Force $toolsRoot | Out-Null
-$phpArchive = Join-Path $toolsRoot 'php-8.4.28.zip'
-$phpHash = 'c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed'
+$phpArchive = Join-Path $toolsRoot 'php-8.4.29.zip'
+$phpHash = 'ed349675f2a8d34dd19867285465ee594e24157c4969c1fe7538366892f0eaa6'
 if (-not (Test-Path $phpArchive)) {
-    Invoke-WebRequest 'https://downloads.php.net/~windows/releases/archives/php-8.4.28-nts-Win32-vs17-x64.zip' -OutFile $phpArchive
+    Invoke-WebRequest 'https://downloads.php.net/~windows/releases/php-8.4.29-nts-Win32-vs17-x64.zip' -OutFile $phpArchive
 }
 if ((Get-FileHash $phpArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $phpHash) {
     throw 'Checksum PHP incorrecto. No se ejecutó el binario.'
@@ -13,7 +13,7 @@ if ((Get-FileHash $phpArchive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ph
 $phpRoot = Join-Path $toolsRoot 'php'
 $installedPhp = Join-Path $phpRoot 'php.exe'
 $installedVersion = if (Test-Path -LiteralPath $installedPhp) { & $installedPhp -n -r 'echo PHP_VERSION;' } else { '' }
-if ($installedVersion -ne '8.4.28') {
+if ($installedVersion -ne '8.4.29') {
     Expand-Archive -LiteralPath $phpArchive -DestinationPath $phpRoot -Force
 }
 $iniFile = Join-Path $phpRoot 'php.ini'
