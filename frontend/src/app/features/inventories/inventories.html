@@ -1,0 +1,261 @@
+<header>
+  <h2>Inventarios de laboratorio</h2>
+  <a routerLink="/dashboard">Volver al inicio</a>
+</header>
+@if (work.message()) {
+  <p role="alert">{{ work.message() }} {{ work.invalidFields().join(', ') }}</p>
+}
+@if (notice()) {
+  <p role="status">{{ notice() }}</p>
+}
+@if (work.busy()) {
+  <p role="status">Actualizando inventario…</p>
+}
+<fieldset [disabled]="work.busy()">
+  @if (index(); as data) {
+    @if (!data.items.length && !data.available.length) {
+      <p>No tienes inventarios asignados. Solicita acceso al responsable de tu laboratorio.</p>
+    }
+    @for (lab of data.available; track lab.laboratoryId) {
+      <div class="row">
+        <span>{{ lab.code }} · {{ lab.name }}</span
+        ><button (click)="initialize(lab.laboratoryId)">Inicializar inventario</button>
+      </div>
+    }
+    @if (root(); as current) {
+      <div class="line">
+        <label
+          >Laboratorio<select [ngModel]="current" (ngModelChange)="choose($event)">
+            @for (item of data.items; track item.id) {
+              <option [ngValue]="item">{{ item.code }} · {{ item.name }}</option>
+            }
+          </select></label
+        >
+        <span>{{ current.level }} {{ current.active ? '' : '· Sólo consulta' }}</span>
+        <button class="secondary" (click)="load(current.id)">Actualizar</button>
+      </div>
+      @if (stats(); as totals) {
+        <div class="stats">
+          <span
+            ><b>{{ totals.total }}</b> artículos</span
+          ><span
+            ><b>{{ totals.retired }}</b> retirados</span
+          ><span
+            ><b>{{ totals.locations }}</b> ubicaciones</span
+          >
+        </div>
+      }
+      <nav aria-label="Secciones del inventario">
+        @for (tab of ['Artículos', 'Ubicaciones']; track tab) {
+          <button [attr.aria-pressed]="section === tab" (click)="section = tab">{{ tab }}</button>
+        }
+        @if (admin()) {
+          <button [attr.aria-pressed]="section === 'Accesos'" (click)="access()">Accesos</button>
+        }
+      </nav>
+      @if (section === 'Ubicaciones') {
+        <div class="columns">
+          <section>
+            <h3>Árbol de ubicaciones</h3>
+            @for (node of tree(); track node.location.id) {
+              <div class="row">
+                <span
+                  >{{ node.path }}<small>{{ node.location.kind }}</small></span
+                >
+                @if (admin()) {
+                  <button class="secondary" (click)="resetLocation(node.location)">Editar</button>
+                }
+              </div>
+            } @empty {
+              <p>Aún no hay ubicaciones.</p>
+            }
+          </section>
+          @if (admin()) {
+            <section>
+              <h3>{{ location.id ? 'Editar ubicación' : 'Nueva ubicación' }}</h3>
+              <div class="fields">
+                <label>Nombre<input [(ngModel)]="location.name" maxlength="160" /></label>
+                <label
+                  >Tipo<input
+                    [(ngModel)]="location.kind"
+                    placeholder="Sala, estante, cajón…"
+                    maxlength="40"
+                /></label>
+                <label
+                  >Dentro de<select [(ngModel)]="location.parentId">
+                    <option [ngValue]="null">Raíz del laboratorio</option>
+                    @for (node of tree(); track node.location.id) {
+                      @if (node.location.id !== location.id) {
+                        <option [value]="node.location.id">{{ node.path }}</option>
+                      }
+                    }
+                  </select></label
+                >
+              </div>
+              <div class="line">
+                <button
+                  [disabled]="!location.name.trim() || !location.kind.trim()"
+                  (click)="saveLocation()"
+                >
+                  Guardar ubicación
+                </button>
+                @if (location.id) {
+                  <button class="secondary" (click)="resetLocation()">Cancelar edición</button>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      }
+      @if (section === 'Accesos' && admin()) {
+        <h3>Accesos de este laboratorio</h3>
+        <p>
+          El lector consulta. El editor también registra y edita artículos. El administrador puede
+          gestionar ubicaciones, retiros y accesos.
+        </p>
+        <div class="line">
+          <label>Buscar por nombre<input [(ngModel)]="person" (keyup.enter)="access()" /></label
+          ><button (click)="access()">Buscar cuenta</button>
+        </div>
+        @for (row of people(); track row.id) {
+          @if (row.id !== work.auth.identity()?.id) {
+            <div class="row">
+              <span
+                >{{ row.name
+                }}<small>{{
+                  row.level === 'REVOCADO' ? 'Sin acceso local' : row.level
+                }}</small></span
+              >
+              <div class="line">
+                <select #level [ngModel]="row.level" [attr.aria-label]="'Acceso de ' + row.name">
+                  @for (value of ['LECTOR', 'EDITOR', 'ADMIN', 'REVOCADO']; track value) {
+                    <option [value]="value">
+                      {{ value === 'REVOCADO' ? 'Sin acceso' : value }}
+                    </option>
+                  }</select
+                ><button (click)="grant(row, level.value)">Aplicar acceso</button>
+              </div>
+            </div>
+          }
+        }
+      }
+      @if (section === 'Artículos') {
+        <div class="columns">
+          <section>
+            <h3>Artículos</h3>
+            <div class="line">
+              <label>Buscar por nombre<input [(ngModel)]="search" (keyup.enter)="find()" /></label
+              ><button (click)="find()">Buscar</button>
+            </div>
+            @for (row of items(); track row.id) {
+              <div class="row">
+                <span
+                  >{{ row.code }} · {{ row.name
+                  }}<small
+                    >{{ row.type }} · {{ row.quantity }} {{ row.unit }} · {{ row.status }}</small
+                  ></span
+                >
+                <button class="secondary" (click)="open(row.id)">Ver detalle</button>
+              </div>
+            } @empty {
+              <p>No se encontraron artículos.</p>
+            }
+            @if (next()) {
+              <button (click)="find(true)">Ver más</button>
+            }
+          </section>
+          <section>
+            @if (selection || editable()) {
+              <div class="line">
+                <h3>{{ selection ? 'Detalle del artículo' : 'Nuevo artículo' }}</h3>
+                @if (selection && editable()) {
+                  <button class="secondary" (click)="resetItem()">Nuevo artículo</button>
+                }
+              </div>
+              @if (!locations().length) {
+                <p>Se necesita una ubicación para registrar artículos.</p>
+              }
+              <fieldset [disabled]="!editable() || selection?.status === 'RETIRADO'">
+                <div class="fields">
+                  <label
+                    >Tipo<select
+                      [disabled]="!!selection"
+                      [(ngModel)]="kind"
+                      (ngModelChange)="detail = {}"
+                    >
+                      @for (value of kinds; track value) {
+                        <option [value]="value">{{ types[value].label }}</option>
+                      }
+                    </select></label
+                  >
+                  <label>Código<input [(ngModel)]="fields.code" maxlength="80" /></label>
+                  <label>Nombre<input [(ngModel)]="fields.name" maxlength="255" /></label>
+                  <label
+                    >Ubicación<select [disabled]="!!selection" [(ngModel)]="fields.locationId">
+                      <option value="">Selecciona una ubicación</option>
+                      @for (node of tree(); track node.location.id) {
+                        <option [value]="node.location.id">{{ node.path }}</option>
+                      }
+                    </select></label
+                  >
+                  <label
+                    >Cantidad<input
+                      [disabled]="!!selection"
+                      inputmode="decimal"
+                      [(ngModel)]="fields.quantity"
+                  /></label>
+                  <label>Unidad<input [disabled]="!!selection" [(ngModel)]="fields.unit" /></label>
+                  <label>Número de serie<input [(ngModel)]="fields.serial" /></label>
+                  <label>Marca<input [(ngModel)]="fields.brand" /></label>
+                  <label>Modelo<input [(ngModel)]="fields.model" /></label>
+                  <label>Adquisición<input type="date" [(ngModel)]="fields.acquiredOn" /></label>
+                  <label>Caducidad<input type="date" [(ngModel)]="fields.expiresOn" /></label>
+                </div>
+                <label>Descripción<textarea [(ngModel)]="fields.description"></textarea></label>
+                <h4>Datos de {{ types[kind].label.toLowerCase() }}</h4>
+                <div class="fields">
+                  @for (field of attributes(); track field[0]) {
+                    <label
+                      >{{ field[1] }}
+                      @if (field[0] === 'seats') {
+                        <input type="number" min="1" [(ngModel)]="detail[field[0]]" />
+                      } @else {
+                        <input
+                          [type]="field[0] === 'maintenanceOn' ? 'date' : 'text'"
+                          [(ngModel)]="detail[field[0]]"
+                        />
+                      }
+                    </label>
+                  }
+                </div>
+                @if (editable() && selection?.status !== 'RETIRADO') {
+                  <button
+                    (click)="save()"
+                    [disabled]="
+                      !fields.locationId ||
+                      !fields.code.trim() ||
+                      !fields.name.trim() ||
+                      !fields.unit.trim() ||
+                      !fields.quantity.trim()
+                    "
+                  >
+                    {{ selection ? 'Guardar cambios' : 'Registrar artículo' }}
+                  </button>
+                  @if (selection && admin()) {
+                    <h4>Retirar artículo</h4>
+                    <label
+                      >Motivo del retiro<textarea maxlength="500" [(ngModel)]="reason"></textarea>
+                    </label>
+                    <button class="danger" [disabled]="reason.trim().length < 3" (click)="retire()">
+                      Retirar del inventario
+                    </button>
+                  }
+                }
+              </fieldset>
+            }
+          </section>
+        </div>
+      }
+    }
+  }
+</fieldset>
