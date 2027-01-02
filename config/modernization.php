@@ -11,7 +11,7 @@ return [
         'enabled' => (bool) env('OTEL_ENABLED', false),
         'endpoint' => env('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://collector:4318'),
     ],
-    'sessions' => ['idle_seconds' => 1800, 'absolute_seconds' => 28800, 'group_freshness_seconds' => 300],
+    'sessions' => ['idle_seconds' => 7200, 'absolute_seconds' => 28800, 'group_freshness_seconds' => 7200],
     'operations' => [
         'enabled' => (bool) env('MODERNIZATION_OPERATIONS_ENABLED', false),
         'owner' => env('MODERNIZATION_OPERATIONS_OWNER', 'AlejandroEH56'),
