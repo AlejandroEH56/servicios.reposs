@@ -39,13 +39,16 @@ class OperationalIdentityTest extends TestCase
         $this->actingAs($user)->withSession($session)->getJson('/api/v1/me')->assertUnauthorized();
     }
 
-    public function test_group_proof_expires_at_exact_five_minute_boundary(): void
+    public function test_group_proof_expires_two_hours_after_login_even_with_recent_activity(): void
     {
         $this->travelTo(now()->startOfSecond());
+        $expiresAt = now()->addHours(2)->toISOString();
         $user = User::factory()->create();
         $session = ['iam_authenticated_at' => now()->timestamp, 'iam_last_activity' => now()->timestamp, 'iam_authorization_version' => 1];
-        $this->actingAs($user)->withSession($session)->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.sessionExpiresAt', now()->addMinutes(5)->toISOString());
-        $this->travel(300)->seconds();
+        $this->actingAs($user)->withSession($session)->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.sessionExpiresAt', $expiresAt);
+        $this->travel(7199)->seconds();
+        $this->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.sessionExpiresAt', $expiresAt);
+        $this->travel(1)->second();
         $this->getJson('/api/v1/me')->assertUnauthorized();
         $this->assertGuest();
     }

@@ -59,12 +59,25 @@ class MicrosoftAuthenticationTest extends TestCase
         $this->assertDatabaseCount('iam_cuentas_externas', 2);
     }
 
-    public function test_idle_session_expires_at_thirty_minutes_even_with_longer_session_driver_ttl(): void
+    public function test_idle_session_expires_at_two_hours_even_with_longer_driver_and_group_limits(): void
     {
-        config(['session.lifetime' => 120]);
+        $this->travelTo(now()->startOfSecond());
+        config(['session.lifetime' => 240, 'modernization.sessions.group_freshness_seconds' => 14400]);
         $user = User::factory()->create();
-        $this->actingAs($user)->withSession(['iam_authenticated_at' => now()->timestamp - 1900, 'iam_last_activity' => now()->timestamp - 1800])
+        $this->actingAs($user)->withSession(['iam_authenticated_at' => now()->timestamp - 7300, 'iam_last_activity' => now()->timestamp - 7200])
             ->getJson('/api/v1/me')->assertUnauthorized();
+        $this->assertGuest();
+    }
+
+    public function test_shorter_laravel_session_lifetime_limits_inactivity(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        config(['session.lifetime' => 15]);
+        $this->actingAs(User::factory()->create())
+            ->withSession(['iam_authenticated_at' => now()->timestamp, 'iam_last_activity' => now()->timestamp])
+            ->getJson('/api/v1/me')->assertOk()->assertJsonPath('data.sessionExpiresAt', now()->addMinutes(15)->toISOString());
+        $this->travel(15)->minutes();
+        $this->getJson('/api/v1/me')->assertUnauthorized();
         $this->assertGuest();
     }
 
@@ -77,7 +90,7 @@ class MicrosoftAuthenticationTest extends TestCase
             ->getJson('/api/v1/me')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['data' => [
                 'id' => $user->id, 'displayName' => $user->nombre_mostrado, 'email' => $user->correo_normalizado,
                 'status' => 'ACTIVA', 'roles' => [], 'permissions' => [], 'scopes' => [],
-                'sessionExpiresAt' => now()->addMinutes(5)->toISOString(),
+                'sessionExpiresAt' => now()->addHours(2)->toISOString(),
             ]]);
     }
 

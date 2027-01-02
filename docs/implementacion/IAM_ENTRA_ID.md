@@ -100,7 +100,7 @@ Estados de identidad: `PENDIENTE`, `ACTIVA`, `SUSPENDIDA`, `DESACTIVADA`.
 
 ## 6. Sesión, CSRF, CORS y logout
 
-- Cookie de sesión: `Secure`, `HttpOnly`, `SameSite=Lax`, path `/`, nombre por ambiente; duración ociosa 30 minutos y absoluta 8 horas como baseline a validar.
+- Cookie de sesión con `Secure`, `HttpOnly`, `SameSite=Lax`, path `/` y nombre por ambiente. Con `SESSION_LIFETIME=120`, la sesión vence a las dos horas del login aunque haya actividad. Un valor menor acorta el plazo de inactividad. El límite absoluto de ocho horas sigue vigente.
 - Regenerar sesión al login y al elevar privilegios.
 - Angular envía `withCredentials`; sólo origins exactos de ambientes aprobados en CORS.
 - Mutaciones exigen CSRF. `GET` no cambia estado.

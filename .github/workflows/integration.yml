@@ -170,6 +170,7 @@ jobs:
           docker run --rm --network none -v "$PWD:/src:ro" semgrep/semgrep@sha256:529ee8a277ec8adc5b534d7c74eea0a47e9de21d62852b6ba7ac6ba9566845c3 semgrep scan --oss-only --timeout 15 --max-memory 256 --jobs 2 --config /src/.semgrep.yaml --metrics=off --error --json /src/app /src/frontend/src > artifacts/sast.json
       - name: Image SBOM and vulnerability gate
         run: |
+          node --test scripts/openssl-vendor-vex.test.mjs
           for name in backend proxy mysql antivirus collector; do
             docker build --provenance=mode=max -f docker/$name.Dockerfile -t servicios-$name:${GITHUB_SHA} .
           done
@@ -179,7 +180,15 @@ jobs:
             docker save -o artifacts/$name.tar "$image"
             .tools/quality/syft docker-archive:artifacts/$name.tar -o syft-json=artifacts/$name-sbom.json -o cyclonedx-json=artifacts/$name-cyclonedx.json
             args=()
-            if [ "$name" = mysql ]; then
+            if [[ "$name" =~ ^(backend|proxy|antivirus)$ ]]; then
+              .tools/quality/grype sbom:artifacts/$name-sbom.json -o json > artifacts/$name-image-scan-raw.json
+              if node scripts/openssl-vendor-vex.mjs "$image" artifacts/$name-sbom.json artifacts/$name-vex.json artifacts/$name-applets.json; then
+                args=(--vex artifacts/$name-vex.json)
+              else
+                echo "::error::Review $name packages, image and BusyBox evidence"
+                result=1
+              fi
+            elif [ "$name" = mysql ]; then
               .tools/quality/grype sbom:artifacts/mysql-sbom.json -o json > artifacts/mysql-image-scan-raw.json
               if [[ "$(date -u +%F)" < 2027-01-27 ]] && jq -e '
                 [.artifacts[] | select(.type == "rpm" and (.name == "openssl" or .name == "openssl-libs" or .name == "gnutls")) | [.name,.version]] | sort ==
