@@ -1,3 +1,11 @@
+FROM php:8.4.29-fpm-alpine@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f AS openssl-backport
+RUN apk add --no-cache alpine-sdk perl linux-headers doas
+ENV JOBS=2 MAKEFLAGS=-j2 HARNESS_JOBS=2
+WORKDIR /build/openssl
+COPY docker/openssl-APKBUILD ./APKBUILD
+COPY docker/openssl-auxv.patch docker/openssl-7b8b76968ed0.patch docker/openssl-fips.post-install ./
+RUN --mount=type=tmpfs,target=/root/.abuild --mount=type=bind,source=docker/build-openssl.sh,target=/build/run.sh sh /build/run.sh
+
 FROM composer:2.10.3@sha256:af98f42dfff7c68ba8d53c2164fd9fde1087b7d449514baa38c418b1f6bc4bac AS composer
 FROM node:24.19.0-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS frontend
 WORKDIR /build
@@ -6,7 +14,7 @@ RUN npm install --global npm@11.17.0 --ignore-scripts && npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build -- --base-href=/portal/
 FROM php:8.4.29-fpm-alpine@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f AS base
-ARG SECURITY_REFRESH=2026-12-28
+ARG SECURITY_REFRESH=2027-01-01
 RUN test -n "$SECURITY_REFRESH" && apk upgrade --no-cache \
     && apk add --no-cache 'zlib>=1.4-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
     && apk add --no-cache icu-libs libzip oniguruma tzdata unzip ca-certificates libpng libjpeg-turbo libwebp \
@@ -20,6 +28,8 @@ WORKDIR /srv/app
 FROM base AS test
 
 RUN apk add --no-cache poppler-utils font-liberation fontconfig
+RUN --mount=type=bind,from=openssl-backport,source=/patched,target=/patched \
+    --mount=type=bind,source=docker/install-openssl.sh,target=/tmp/install-openssl.sh sh /tmp/install-openssl.sh
 RUN printf 'memory_limit=256M\n' > /usr/local/etc/php/conf.d/test-memory.ini
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-scripts
@@ -57,6 +67,8 @@ RUN set -eux; \
     php-fpm -t
 
 FROM mysql-runtime AS production
+RUN --mount=type=bind,from=openssl-backport,source=/patched,target=/patched \
+    --mount=type=bind,source=docker/install-openssl.sh,target=/tmp/install-openssl.sh sh /tmp/install-openssl.sh
 
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader

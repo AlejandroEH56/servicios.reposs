@@ -1,3 +1,11 @@
+FROM php:8.4.29-fpm-alpine@sha256:d17ceb771c11fd5d5afa8c5a520224a0dc21fa9ed86800e5d7d0b5dd53305a8f AS openssl-backport
+RUN apk add --no-cache alpine-sdk perl linux-headers doas
+ENV JOBS=2 MAKEFLAGS=-j2 HARNESS_JOBS=2
+WORKDIR /build/openssl
+COPY docker/openssl-APKBUILD ./APKBUILD
+COPY docker/openssl-auxv.patch docker/openssl-7b8b76968ed0.patch docker/openssl-fips.post-install ./
+RUN --mount=type=tmpfs,target=/root/.abuild --mount=type=bind,source=docker/build-openssl.sh,target=/build/run.sh sh /build/run.sh
+
 FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS caddy-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMAXPROCS=2 GOFLAGS=-p=2
 WORKDIR /src
@@ -27,10 +35,12 @@ RUN npm install --global npm@11.17.0 --ignore-scripts && npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build -- --base-href=/portal/
 FROM caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f AS production
-ARG SECURITY_REFRESH=2026-12-28
+ARG SECURITY_REFRESH=2027-01-01
 RUN test -n "$SECURITY_REFRESH" && apk upgrade --no-cache && apk add --no-cache 'zlib>=1.4-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && apk del curl \
     && ! apk info -e curl && ! apk info -e libcurl
 COPY --from=caddy-build /out/caddy /usr/bin/caddy
 COPY --from=frontend /build/dist/servicios-ui/browser /srv/frontend
 COPY public/ /srv/app/public/
 COPY docker/Caddyfile /etc/caddy/Caddyfile
+RUN --mount=type=bind,from=openssl-backport,source=/patched,target=/patched \
+    --mount=type=bind,source=docker/install-openssl.sh,target=/tmp/install-openssl.sh sh /tmp/install-openssl.sh

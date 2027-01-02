@@ -1,36 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { vendorVex } from './openssl-vendor-vex.mjs';
 
-const time = new Date('2026-11-18T12:00:00Z');
-function image(version = '3.5.9-r101') {
-  return {source: {type: 'image', metadata: {manifestDigest: 'sha256:' + 'a'.repeat(64), tags: ['servicios-backend:fixture']}},
-    artifacts: ['libcrypto3', 'libssl3', 'openssl'].map(name => ({name, type: 'apk', version,
-      purl: 'pkg:apk/alpine/' + name + '@' + version + '?arch=x86_64&distro=alpine-3.24.4'}))};
+const now = new Date('2027-01-01T12:00:00Z');
+const layers = ['sha256:' + 'b'.repeat(64)];
+const inspection = { RootFS: { Layers: layers } };
+const config = Buffer.from(JSON.stringify({ rootfs: { diff_ids: layers } }));
+const imageID = 'sha256:' + createHash('sha256').update(config).digest('hex');
+const applets = 'cat\nls\nsh\nssl_client\n';
+
+function fixture(name = 'backend', distro = '3.25.1', busybox = '1.38.0-r13') {
+  const image = 'servicios-' + name + ':fixture';
+  const artifacts = ['libcrypto3', 'libssl3', 'busybox', 'busybox-binsh', 'ssl_client'];
+  if (name === 'backend') artifacts.push('openssl');
+  const sbom = {source: {type: 'image', metadata: {manifestDigest: 'sha256:' + 'a'.repeat(64),
+    tags: [image], config: config.toString('base64'), imageID}},
+    artifacts: artifacts.map(pkg => {
+      const parent = ['busybox', 'busybox-binsh', 'ssl_client'].includes(pkg) ? 'busybox' : 'openssl';
+      const version = parent === 'openssl' ? '3.5.10-r101' : busybox;
+      return {name: pkg, type: 'apk', version, purl: 'pkg:apk/alpine/' + pkg + '@' + version
+        + '?arch=x86_64&distro=alpine-' + distro + (pkg === parent ? '' : '&upstream=' + parent)};
+    })};
+  return [sbom, image, inspection, applets, now];
 }
-test('unpatched revisions and unrelated products have no fixed statements', () => {
-  assert.deepEqual(vendorVex(image('3.5.9-r0'), time).statements, []);
-  assert.deepEqual(vendorVex(image('3.5.9-r1'), time).statements, []);
-  assert.deepEqual(vendorVex({artifacts: []}, time).statements, []);
-});
-test('fixed statements bind nine upstream fixes to exact corrected APK package identifiers', () => {
-  const result = vendorVex(image(), time);
-  assert.equal(result.statements.length, 9);
-  for (const statement of result.statements) {
-    assert.equal(statement.status, 'fixed');
-    assert.equal(statement.products.length, 3);
-    assert.ok(statement.products.every(p => p['@id'].includes('@3.5.9-r101?')));
-    assert.ok(statement.status_notes.includes('sha256:' + 'a'.repeat(64)));
+
+test('only the vendor backport is fixed and only BusyBox httpd is classified absent', () => {
+  for (const args of [fixture(), fixture('proxy', '3.23.8', '1.37.0-r34'), fixture('antivirus', '3.24.4', '1.37.0-r35')]) {
+    const {statements} = vendorVex(...args);
+    assert.equal(statements.length, 2);
+    const [ssl, busybox] = statements;
+    assert.equal(ssl.vulnerability.name, 'CVE-2026-120664');
+    assert.equal(ssl.status, 'fixed');
+    assert.equal(ssl.products.length, args[1].includes('backend') ? 3 : 2);
+    assert.ok(ssl.products.every(p => p['@id'].includes('@3.5.10-r101?')));
+    assert.equal(busybox.vulnerability.name, 'CVE-2026-157324');
+    assert.equal(busybox.status, 'not_affected');
+    assert.equal(busybox.products.length, 3);
+    assert.equal(busybox.justification, 'vulnerable_code_not_present');
   }
 });
-test('partial installs, missing provenance, foreign images and expired reviews fail closed', () => {
-  const partial = image(); partial.artifacts.pop(); partial.artifacts.pop();
-  assert.throws(() => vendorVex(partial, time), /Incomplete/);
-  const unknown = image(); delete unknown.source.metadata.manifestDigest;
-  assert.throws(() => vendorVex(unknown, time), /digest/);
-  const foreign = image(); foreign.source.metadata.tags = ['foreign:fixture'];
-  assert.throws(() => vendorVex(foreign, time), /Unexpected/);
-  const mixed = image(); mixed.artifacts[0].purl = 'pkg:apk/alpine/libcrypto3@3.5.9-r0';
-  assert.throws(() => vendorVex(mixed, time), /Unexpected/);
-  assert.throws(() => vendorVex(image(), new Date('2026-12-08T00:00:00Z')), /expired/);
+
+test('missing, duplicate, unpatched, mixed and changed packages block classification', () => {
+  for (const pkg of fixture()[0].artifacts) {
+    const args = fixture();
+    const inventory = args[0].artifacts;
+    const entry = inventory.find(p => p.name === pkg.name);
+    inventory.push(entry);
+    assert.throws(() => vendorVex(...args), /inventory/);
+    inventory.pop();
+    entry.version = '3.5.10-r0';
+    assert.throws(() => vendorVex(...args), /inventory/);
+    entry.version = pkg.version;
+    entry.purl += '&unknown=yes';
+    assert.throws(() => vendorVex(...args), /inventory/);
+    inventory.splice(inventory.indexOf(entry), 1);
+    assert.throws(() => vendorVex(...args), /inventory/);
+  }
+  assert.throws(() => vendorVex(...fixture('proxy', '3.23.8', '1.37.0-r35')), /inventory/);
+});
+
+test('httpd, incomplete evidence, mismatched images and the review deadline fail closed', () => {
+  for (const list of ['', 'httpd\nsh\nls', applets + 'httpd\n', applets + '/usr/sbin/httpd\n']) {
+    const args = fixture();
+    args[3] = list;
+    assert.throws(() => vendorVex(...args), /httpd/);
+  }
+  const args = fixture();
+  args[4] = new Date('2027-01-27T00:00:00Z');
+  assert.throws(() => vendorVex(...args), /expired/);
+  const foreign = fixture('other');
+  assert.throws(() => vendorVex(...foreign), /Unexpected/);
+  const mismatch = fixture();
+  mismatch[2] = {RootFS: {Layers: []}};
+  assert.throws(() => vendorVex(...mismatch), /layers/);
+  const damaged = fixture();
+  damaged[0].source.metadata.imageID = 'sha256:' + 'c'.repeat(64);
+  assert.throws(() => vendorVex(...damaged), /layers/);
 });

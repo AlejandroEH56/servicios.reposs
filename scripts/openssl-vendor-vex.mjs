@@ -1,53 +1,75 @@
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export function vendorVex(sbom, now = new Date()) {
-  if (now >= new Date('2026-12-08T00:00:00Z')) throw new Error('OpenSSL vendor fix review expired; replace with the supported release.');
-  const packages = (sbom.artifacts ?? []).filter(pkg => ['libcrypto3', 'libssl3', 'openssl'].includes(pkg.name)
-    && pkg.type === 'apk' && pkg.version === '3.5.9-r101');
-  if (!packages.length) return document([], now);
-  if (!packages.some(pkg => pkg.name === 'libcrypto3') || !packages.some(pkg => pkg.name === 'libssl3')) {
-    throw new Error('Incomplete OpenSSL vendor fix installation.');
-  }
-  const metadata = sbom.source?.metadata;
-  if (sbom.source?.type !== 'image' || !/^sha256:[0-9a-f]{64}$/.test(metadata?.manifestDigest ?? '')) {
-    throw new Error('An image manifest digest is required for vendor fix VEX.');
-  }
-  const tag = metadata.tags?.[0]?.replace(/^.*\//, '').replace(/:[^:]+$/, '');
-  if (!/^servicios-(?:backend|proxy|antivirus)$/.test(tag ?? '')) throw new Error('Unexpected vendor fix image.');
-  const products = packages.map(pkg => {
-    if (pkg.purl?.split('?')[0] !== 'pkg:apk/alpine/' + pkg.name + '@3.5.9-r101') throw new Error('Unexpected package identifier.');
-    return {'@id': pkg.purl};
+const policy = new Map([
+  ['backend', ['3.25.1', '1.38.0-r13']],
+  ['proxy', ['3.23.8', '1.37.0-r34']],
+  ['antivirus', ['3.24.4', '1.37.0-r35']],
+]);
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const patch = '7b8b76968ed09e0d9b9e4a920f269c4b639953f9';
+
+function packages(sbom, names, upstream, version, distro) {
+  return names.map(name => {
+    const matches = sbom.artifacts.filter(pkg => pkg.type === 'apk' && pkg.name === name);
+    const purl = 'pkg:apk/alpine/' + name + '@' + version + '?arch=x86_64&distro=alpine-' + distro
+      + (upstream === name ? '' : '&upstream=' + upstream);
+    if (matches.length !== 1 || matches[0].version !== version || matches[0].purl !== purl) {
+      throw new Error('Review APK inventory for ' + name);
+    }
+    return { '@id': purl };
   });
-  const commits = {
-    'CVE-2026-88823': '159e1de0c448d7b9f09ad768c8e141def4aa1eb4',
-    'CVE-2026-107496': 'a0051cfe699bf5a047bc1c4faef65f80f7987366',
-    'CVE-2026-95692': '257a3427aa0ef8d9dd2ef5b3e2d1c021a221b116',
-    'CVE-2026-95691': 'f6244675833e097c2429a40d1b206d95385bd42f',
-    'CVE-2026-107493': 'c8f6d04f8e6d40b1bf83334e4a2ec9daf5943a3d',
-    'CVE-2026-124709': 'f3acb0a3328046741479482c51cec815839e1b05',
-    'CVE-2026-121482': '468c287cf451a834b370b69ab321b8ffdfac23aa',
-    'CVE-2026-107494': '734c6cd7444bdbf589bfec917e47598c1b21ddd3',
-    'CVE-2026-84786': '1ad851363d5b8588b0d40edcc045fd633e93f0c2',
-  };
-  return document(Object.entries(commits).map(([cve, commit]) => ({
-    vulnerability: {name: cve, '@id': 'https://nvd.nist.gov/vuln/detail/' + cve},
-    products, status: 'fixed', timestamp: now.toISOString(),
-    status_notes: 'REPOSS OpenSSL 3.5.9-r101 includes https://github.com/openssl/openssl/commit/' + commit
-      + '. The pinned APKBUILD verifies all source and patch SHA-512, applies with fuzz=0 and requires the upstream regression suite. Classification uses exact package PURLs; local Docker archives have no repository digest. Scanned manifest: '+metadata.manifestDigest+'. Older revisions are excluded.',
-  })), now);
 }
 
-function document(statements, now) {
-  const digest = createHash('sha256').update(JSON.stringify(statements)).digest('hex');
-  return {'@context': 'https://openvex.dev/ns/v0.2.0', '@id': 'https://github.com/AlejandroEH56/servicios.reposs/vex/openssl/' + digest,
-    author: 'Servicios REPOSS build', timestamp: now.toISOString(), version: 1, statements};
+export function vendorVex(sbom, image, inspection, applets, now = new Date()) {
+  const name = /^servicios-(backend|proxy|antivirus):[a-zA-Z0-9_.-]+$/.exec(image)?.[1];
+  const meta = sbom.source?.metadata;
+  if (!policy.has(name) || sbom.source?.type !== 'image' || !meta?.tags?.includes(image)
+    || !/^sha256:[a-f0-9]{64}$/.test(meta.manifestDigest)) throw new Error('Unexpected image');
+  const config = Buffer.from(meta.config, 'base64');
+  const layers = JSON.parse(config).rootfs.diff_ids;
+  if ('sha256:' + sha256(config) !== meta.imageID || !Array.isArray(layers) || !layers.length
+    || JSON.stringify(inspection.RootFS.Layers) !== JSON.stringify(layers)) throw new Error('Image layers differ from SBOM');
+
+  const [distro, version] = policy.get(name);
+  const ssl = ['libcrypto3', 'libssl3'];
+  if (name === 'backend') ssl.push('openssl');
+  const fixed = packages(sbom, ssl, 'openssl', '3.5.10-r101', distro);
+  if (now >= new Date('2027-01-27T00:00:00Z')) throw new Error('BusyBox review expired');
+  const busybox = packages(sbom, ['busybox', 'busybox-binsh', 'ssl_client'], 'busybox', version, distro);
+  const list = applets.trim().split(/\s+/);
+  if (!list.includes('sh') || !list.includes('ls') || list.some(entry => /(^|\/)httpd$/.test(entry))) {
+    throw new Error('BusyBox httpd present or missing inspection evidence');
+  }
+
+  const timestamp = now.toISOString();
+  const statements = [
+    { vulnerability: { name: 'CVE-2026-120664', '@id': 'https://nvd.nist.gov/vuln/detail/CVE-2026-120664' },
+      products: fixed, status: 'fixed', timestamp,
+      status_notes: 'REPOSS 3.5.10-r101 includes https://github.com/openssl/openssl/commit/' + patch
+        + '. Verified APKBUILD sources, vendor tests and signed packages. Scanned manifest ' + meta.manifestDigest },
+    { vulnerability: { name: 'CVE-2026-157324', '@id': 'https://nvd.nist.gov/vuln/detail/CVE-2026-157324' },
+      products: busybox, status: 'not_affected', justification: 'vulnerable_code_not_present', timestamp,
+      impact_statement: 'The BusyBox httpd applet is absent from /bin/busybox --list for ' + meta.manifestDigest
+        + '. Review before 2027-01-27 UTC or on package change.' },
+  ];
+  return { '@context': 'https://openvex.dev/ns/v0.2.0',
+    '@id': 'https://github.com/AlejandroEH56/servicios.reposs/vex/' + sha256(JSON.stringify(statements)),
+    author: 'Servicios REPOSS build', timestamp, version: 1, statements };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [input, output] = process.argv.slice(2);
-  if (!input || !output) throw new Error('Usage: openssl-vendor-vex.mjs <syft-json> <output-vex>');
-  writeFileSync(output, JSON.stringify(vendorVex(JSON.parse(readFileSync(input, 'utf8'))), null, 2) + '\n');
+  const [image, input, output, evidence] = process.argv.slice(2);
+  if (!evidence) throw new Error('Expected image, SBOM, VEX and evidence paths');
+  const sbom = JSON.parse(readFileSync(input, 'utf8'));
+  const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', timeout: 60000 });
+  const [inspection] = JSON.parse(docker('image', 'inspect', image));
+  const applets = docker('run', '--pull=never', '--rm', '--network=none', '--read-only', '--cap-drop=ALL',
+    '--security-opt=no-new-privileges', '--entrypoint=/bin/busybox', inspection.Id, '--list');
+  writeFileSync(evidence, JSON.stringify({ image, id: inspection.Id, layers: inspection.RootFS.Layers,
+    manifest: sbom.source.metadata.manifestDigest, applets: applets.trim().split(/\s+/) }, null, 2) + '\n');
+  writeFileSync(output, JSON.stringify(vendorVex(sbom, image, inspection, applets), null, 2) + '\n');
 }
